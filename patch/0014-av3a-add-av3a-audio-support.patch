@@ -1,0 +1,99 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: av3a-builder <av3a@example.com>
+Date: Thu, 18 Jun 2026 00:00:00 +0800
+Subject: [PATCH] av3a: add AV3A audio decoding support
+
+Add AVS3AudioDec package, enable libarcdav3a in ffmpeg,
+and set up extra libs for AV3A linking.
+---
+ cmake/packages_check.cmake    |  6 ++++++
+ packages/CMakeLists.txt       |  1 +
+ packages/avs3-audio-dec.cmake | 36 ++++++++++++++++++++++++++++++++++++
+ packages/ffmpeg.cmake         |  4 ++++
+ 4 files changed, 47 insertions(+)
+ create mode 100644 packages/avs3-audio-dec.cmake
+
+diff --git a/cmake/packages_check.cmake b/cmake/packages_check.cmake
+--- a/cmake/packages_check.cmake
++++ b/cmake/packages_check.cmake
+@@ -40,6 +40,9 @@ if(TARGET_CPU STREQUAL "x86_64")
+     set(ffmpeg_uavs3d "uavs3d")
+     set(ffmpeg_uavs3d_cmd "--enable-libuavs3d")
+     set(ffmpeg_davs2 "davs2")
++    set(ffmpeg_avs3_audio_dec "avs3-audio-dec")
++    set(ffmpeg_avs3_audio_dec_cmd "--enable-libarcdav3a")
++    set(ffmpeg_avs3_audio_dec_extra_libs "-lAVS3AudioDec -lav3a_binaural_render")
+ 
+     set(ffmpeg_cuda "--enable-cuda-llvm --enable-cuvid --enable-nvdec --enable-nvenc")
+@@ -57,6 +60,9 @@ elseif(TARGET_CPU STREQUAL "i686")
+     set(ffmpeg_uavs3d "uavs3d")
+     set(ffmpeg_uavs3d_cmd "--enable-libuavs3d")
+     set(ffmpeg_davs2 "davs2")
++    set(ffmpeg_avs3_audio_dec "avs3-audio-dec")
++    set(ffmpeg_avs3_audio_dec_cmd "--enable-libarcdav3a")
++    set(ffmpeg_avs3_audio_dec_extra_libs "-lAVS3AudioDec -lav3a_binaural_render")
+ 
+     set(ffmpeg_cuda "--enable-cuda-llvm --enable-cuvid --enable-nvdec --enable-nvenc")
+diff --git a/packages/CMakeLists.txt b/packages/CMakeLists.txt
+--- a/packages/CMakeLists.txt
++++ b/packages/CMakeLists.txt
+@@ -87,6 +87,7 @@ list(APPEND ep
+     libaribcaption
+     libsixel
++    avs3-audio-dec
+     ffmpeg
+     ngtcp2
+     nghttp3
+diff --git a/packages/avs3-audio-dec.cmake b/packages/avs3-audio-dec.cmake
+new file mode 100644
+--- /dev/null
++++ b/packages/avs3-audio-dec.cmake
+@@ -0,0 +1,36 @@
++ExternalProject_Add(avs3-audio-dec
++    DEPENDS
++        gcc
++    GIT_REPOSITORY https://github.com/ArcVideo3/AVS3AudioDec.git
++    SOURCE_DIR ${SOURCE_LOCATION}
++    GIT_CLONE_FLAGS "--depth=1 --filter=tree:0"
++    UPDATE_COMMAND ""
++    CONFIGURE_COMMAND ${EXEC} ${CMAKE_COMMAND} -H<SOURCE_DIR> -B<BINARY_DIR>
++        -G Ninja
++        -DCMAKE_BUILD_TYPE=Release
++        -DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN_FILE}
++        -DCMAKE_INSTALL_PREFIX=${MINGW_INSTALL_PREFIX}
++        -DCMAKE_FIND_ROOT_PATH=${MINGW_INSTALL_PREFIX}
++        -DBUILD_SHARED_LIBS=OFF
++    BUILD_COMMAND ${EXEC} ninja -C <BINARY_DIR>
++    INSTALL_COMMAND ${EXEC} ${CMAKE_COMMAND} --install <BINARY_DIR>
++    LOG_DOWNLOAD 1 LOG_UPDATE 1 LOG_CONFIGURE 1 LOG_BUILD 1 LOG_INSTALL 1
++)
++
++force_rebuild_git(avs3-audio-dec)
++cleanup(avs3-audio-dec install)
+diff --git a/packages/ffmpeg.cmake b/packages/ffmpeg.cmake
+--- a/packages/ffmpeg.cmake
++++ b/packages/ffmpeg.cmake
+@@ -35,6 +35,7 @@ ExternalProject_Add(ffmpeg
+         ${ffmpeg_uavs3d}
+         ${ffmpeg_davs2}
++        ${ffmpeg_avs3_audio_dec}
+         rubberband
+         libva
+         openal-soft
+@@ -85,6 +86,7 @@ ExternalProject_Add(ffmpeg
+         ${ffmpeg_davs2_cmd}
+         ${ffmpeg_uavs3d_cmd}
++        ${ffmpeg_avs3_audio_dec_cmd}
+         --enable-libzimg
+         --enable-openssl
+         --enable-libxml2
+@@ -110,7 +112,7 @@ ExternalProject_Add(ffmpeg
+         --enable-opengl
+         --enable-libmysofa
+         --enable-libaribcaption
+-        "--extra-libs='${ffmpeg_extra_libs}'"
++        "--extra-libs='${ffmpeg_extra_libs} ${ffmpeg_avs3_audio_dec_extra_libs}'"
+     BUILD_COMMAND ${MAKE}
+     INSTALL_COMMAND ${MAKE} install
+-- 
+2.54.0

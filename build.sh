@@ -64,6 +64,8 @@ build() {
 
     ninja -C $buildroot/build$bit download || true
 
+    apply_source_patches
+
     if [ "$compiler" == "gcc" ] && [ ! -f "$buildroot/build$bit/install/bin/cross-gcc" ]; then
         ninja -C $buildroot/build$bit gcc && rm -rf $buildroot/build$bit/toolchain
     elif [ "$compiler" == "clang" ] && [ ! "$(ls -A $clang_root/bin/clang)" ]; then
@@ -87,6 +89,75 @@ build() {
     fi
     
     ninja -C $buildroot/build$bit cargo-clean
+}
+
+apply_source_patches() {
+    local av3a_patch_dir="$gitdir/../av3a-patches"
+    if [ ! -d "$av3a_patch_dir" ]; then
+        av3a_patch_dir="$gitdir/av3a-patches"
+    fi
+
+    if [ ! -d "$av3a_patch_dir" ]; then
+        echo "av3a-patches directory not found, skipping."
+        return 0
+    fi
+
+    # Idempotency: only apply once per build session (sources are shared across architectures)
+    if [ -f "$srcdir/.av3a-patches-applied" ]; then
+        echo "av3a source patches already applied, skipping."
+        return 0
+    fi
+
+    echo "Applying av3a source patches..."
+
+    # Apply ffmpeg source patches (git-format)
+    if [ -d "$srcdir/ffmpeg" ] && [ -d "$av3a_patch_dir/ffmpeg" ]; then
+        echo "  Applying ffmpeg av3a patches..."
+        for p in "$av3a_patch_dir"/ffmpeg/*.patch; do
+            [ -f "$p" ] || continue
+            echo "    $(basename "$p")"
+            git -C "$srcdir/ffmpeg" am --3way "$p" || git -C "$srcdir/ffmpeg" am --abort
+        done
+    fi
+
+    # Apply mpv source patches (git-format)
+    if [ -d "$srcdir/mpv" ] && [ -d "$av3a_patch_dir/mpv" ]; then
+        echo "  Applying mpv av3a patches..."
+        for p in "$av3a_patch_dir"/mpv/*.patch; do
+            [ -f "$p" ] || continue
+            echo "    $(basename "$p")"
+            git -C "$srcdir/mpv" am --3way "$p" || git -C "$srcdir/mpv" am --abort
+        done
+    fi
+
+    # Apply davs2 10bit source patches (git-format)
+    if [ -d "$srcdir/davs2" ] && [ -d "$av3a_patch_dir/davs2-10bit" ]; then
+        echo "  Applying davs2-10bit patches..."
+        for p in "$av3a_patch_dir"/davs2-10bit/*.patch; do
+            [ -f "$p" ] || continue
+            echo "    $(basename "$p")"
+            git -C "$srcdir/davs2" am --3way "$p" || git -C "$srcdir/davs2" am --abort
+        done
+    fi
+
+    # Apply AVS3AudioDec source patches
+    local dec_dir=""
+    for d in "$srcdir"/avs3-audio-dec "$srcdir"/AVS3AudioDec; do
+        [ -d "$d" ] && dec_dir="$d" && break
+    done
+    if [ -n "$dec_dir" ] && [ -d "$av3a_patch_dir/av3a-decoder" ]; then
+        echo "  Applying av3a-decoder patches..."
+        for p in "$av3a_patch_dir"/av3a-decoder/*.patch; do
+            [ -f "$p" ] || continue
+            echo "    $(basename "$p")"
+            # Try git am first (for git-format patches), fall back to patch -p1 (for plain diffs)
+            git -C "$dec_dir" am --3way "$p" 2>/dev/null || \
+                (git -C "$dec_dir" am --abort 2>/dev/null; patch -p1 -d "$dec_dir" --forward < "$p" || true)
+        done
+    fi
+
+    touch "$srcdir/.av3a-patches-applied"
+    echo "av3a source patches applied successfully."
 }
 
 zip() {
