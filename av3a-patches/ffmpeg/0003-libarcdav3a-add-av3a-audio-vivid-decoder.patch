@@ -2061,8 +2061,8 @@ index 0000000..68b9518
 +{
 +    unsigned long i;
 +    for (i = 0; i < samples; i++) {
-+        int32_t v = ((int32_t)src[2] << 24) | ((int32_t)src[1] << 16) | ((int32_t)src[0] << 8);
-+        v >>= 8; // sign-extend 24-bit to 32-bit
++        int32_t v = ((int32_t)src[2] << 16) | ((int32_t)src[1] << 8) | (int32_t)src[0];
++        v = (v << 8) >> 8; // arithmetic shift sign-extends 24-bit to 32-bit
 +        dst[i] = v;
 +        src += 3;
 +    }
@@ -2236,12 +2236,10 @@ index 0000000..68b9518
 +		char* ptmp = av_realloc(h->m_pBuffer, h->m_dwBufferSize);
 +		if (ptmp)
 +			h->m_pBuffer = ptmp;
-+		else
-+		    av_free(h->m_pBuffer);
-+	}
-+	if (!h->m_pBuffer)
-+	{
-+		av_log(avctx, AV_LOG_ERROR, "av3a memory error!");
++		else {
++		    av_freep(&h->m_pBuffer);
++			return AVERROR(ENOMEM);
++		}
 +	}
 +
 +	memcpy(h->m_pBuffer + h->m_dwDataLen, pIn, lenIn);
@@ -2527,7 +2525,7 @@ index 0000000..68b9518
 +	while (h->m_dwRenderDataLen - pos >= 1024) // render 1024 samples per call
 +	{
 +		av_log(avctx, AV_LOG_DEBUG, "begin  PutInterleavedAudioBuffer!\n");
-+		if (h->PutInterleavedAudioBuffer(h->m_pRender, h->m_pRenderBuffer, 1024, h->m_nlastChannels) != 0)
++		if (h->PutInterleavedAudioBuffer(h->m_pRender, h->m_pRenderBuffer + pos * h->m_nlastChannels, 1024, h->m_nlastChannels) != 0)
 +		{
 +			err = 1;
 +			break;
@@ -2734,7 +2732,7 @@ index 0000000..68b9518
 +		av_log(avctx, AV_LOG_DEBUG, "end av_packet_unref!\n");
 +	}
 +    //return AVERROR(EAGAIN);
-+	return avpkt->size;
++	return 0;
 +}
 +
 +static av_cold int arcdav3a_decode_close(AVCodecContext *avctx)
