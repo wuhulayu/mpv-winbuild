@@ -48,7 +48,8 @@ package() {
 
     build $bit $arch $gcc_arch
     zip $bit $arch $x86_64_level
-    sudo rm -rf $buildroot/build$bit/mpv-*
+    # Only clean specific files, keep build cache for next run
+    sudo rm -rf $buildroot/build$bit/mpv-*.7z $buildroot/build$bit/release
     sudo chmod -R a+rwx $buildroot/build$bit
 }
 
@@ -60,7 +61,7 @@ build() {
     if [ "$compiler" == "clang" ]; then
         clang_option=(-DCMAKE_INSTALL_PREFIX=$clang_root -DMINGW_INSTALL_PREFIX=$buildroot/build$bit/install/$arch-w64-mingw32 -DCLANG_PACKAGES_LTO=ON)
     fi
-    cmake -Wno-dev --fresh -DTARGET_ARCH=$arch-w64-mingw32 $gcc_arch -DCOMPILER_TOOLCHAIN=$compiler "${clang_option[@]}" $extra_option -DENABLE_CCACHE=ON -DSINGLE_SOURCE_LOCATION=$srcdir -DRUSTUP_LOCATION=$buildroot/install_rustup -G Ninja -H$gitdir -B$buildroot/build$bit
+    cmake -Wno-dev -DTARGET_ARCH=$arch-w64-mingw32 $gcc_arch -DCOMPILER_TOOLCHAIN=$compiler "${clang_option[@]}" $extra_option -DENABLE_CCACHE=ON -DSINGLE_SOURCE_LOCATION=$srcdir -DRUSTUP_LOCATION=$buildroot/install_rustup -G Ninja -H$gitdir -B$buildroot/build$bit
 
     ninja -C $buildroot/build$bit download || true
 
@@ -110,37 +111,40 @@ apply_source_patches() {
 
     echo "Applying av3a source patches..."
 
-    # Apply ffmpeg source patches (git-format)
+    # Apply ffmpeg source patches (safe patch application)
     if [ -d "$srcdir/ffmpeg" ] && [ -d "$av3a_patch_dir/ffmpeg" ]; then
         echo "  Applying ffmpeg av3a patches..."
         for p in "$av3a_patch_dir"/ffmpeg/*.patch; do
             [ -f "$p" ] || continue
             echo "    $(basename "$p")"
-            git -C "$srcdir/ffmpeg" am --3way "$p" || git -C "$srcdir/ffmpeg" am --abort
+            # Use patch instead of git am to avoid modifying git history
+            patch -p1 -d "$srcdir/ffmpeg" --forward < "$p" || true
         done
     fi
 
-    # Apply mpv source patches (git-format)
+    # Apply mpv source patches (safe patch application)
     if [ -d "$srcdir/mpv" ] && [ -d "$av3a_patch_dir/mpv" ]; then
         echo "  Applying mpv av3a patches..."
         for p in "$av3a_patch_dir"/mpv/*.patch; do
             [ -f "$p" ] || continue
             echo "    $(basename "$p")"
-            git -C "$srcdir/mpv" am --3way "$p" || git -C "$srcdir/mpv" am --abort
+            # Use patch instead of git am to avoid modifying git history
+            patch -p1 -d "$srcdir/mpv" --forward < "$p" || true
         done
     fi
 
-    # Apply davs2 10bit source patches (git-format)
+    # Apply davs2 10bit source patches (safe patch application)
     if [ -d "$srcdir/davs2" ] && [ -d "$av3a_patch_dir/davs2-10bit" ]; then
         echo "  Applying davs2-10bit patches..."
         for p in "$av3a_patch_dir"/davs2-10bit/*.patch; do
             [ -f "$p" ] || continue
             echo "    $(basename "$p")"
-            git -C "$srcdir/davs2" am --3way "$p" || git -C "$srcdir/davs2" am --abort
+            # Use patch instead of git am to avoid modifying git history
+            patch -p1 -d "$srcdir/davs2" --forward < "$p" || true
         done
     fi
 
-    # Apply AVS3AudioDec source patches
+    # Apply AVS3AudioDec source patches (safe patch application)
     local dec_dir=""
     for d in "$srcdir"/avs3-audio-dec "$srcdir"/AVS3AudioDec; do
         [ -d "$d" ] && dec_dir="$d" && break
@@ -150,9 +154,8 @@ apply_source_patches() {
         for p in "$av3a_patch_dir"/av3a-decoder/*.patch; do
             [ -f "$p" ] || continue
             echo "    $(basename "$p")"
-            # Try git am first (for git-format patches), fall back to patch -p1 (for plain diffs)
-            git -C "$dec_dir" am --3way "$p" 2>/dev/null || \
-                (git -C "$dec_dir" am --abort 2>/dev/null; patch -p1 -d "$dec_dir" --forward < "$p" || true)
+            # Use patch instead of git am to avoid modifying git history
+            patch -p1 -d "$dec_dir" --forward < "$p" || true
         done
     fi
 

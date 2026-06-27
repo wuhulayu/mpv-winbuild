@@ -204,8 +204,9 @@ jobs:
           echo "sha=${{ needs.params.outputs.sha }}" >> $GITHUB_ENV
           echo "short_time=$(date "+%Y-%m-%d")" >> $GITHUB_ENV
           echo "cache_suffix=$(date "+%Y-%m-%d")-${{ github.run_id }}-${{ github.run_attempt }}" >> $GITHUB_ENV
-          sed -i '/ccache_conf.in/d'  mpv-winbuild-cmake/CMakeLists.txt
-          sed -i '/ccache/d' mpv-winbuild-cmake/exec.in
+          # Keep ccache configuration for better build caching
+          # sed -i '/ccache_conf.in/d'  mpv-winbuild-cmake/CMakeLists.txt
+          # sed -i '/ccache/d' mpv-winbuild-cmake/exec.in
 
       - name: Lookup Toolchain Cache
         id: lookup_toolchain
@@ -215,7 +216,6 @@ jobs:
           key: toolchain-${{ inputs.compiler }}-build${{ matrix.bit }}-${{ env.cache_suffix }}
           restore-keys: |
             toolchain-${{ inputs.compiler }}-build${{ matrix.bit }}-
-          lookup-only: true
       - name: Lookup Build Cache
         id: lookup_build
         uses: actions/cache/restore@v5.0.5
@@ -224,7 +224,6 @@ jobs:
           key: ${{ inputs.compiler }}-build${{ matrix.bit }}-${{ env.cache_suffix }}
           restore-keys: |
             ${{ inputs.compiler }}-build${{ matrix.bit }}-
-          lookup-only: true
           
       - name: Generate cache key
         id: generate_key
@@ -306,9 +305,10 @@ jobs:
           override_cache_key: ccache-build${{ matrix.bit }}-${{ inputs.compiler }}
           ccache_options: |
             cache_dir=${{ github.workspace }}/.ccache
-            max_size=500M
-            sloppiness=locale,time_macros
+            max_size=10G
+            sloppiness=locale,time_macros,include_file_ctime,include_file_mtime
             compiler_check=none
+            compression=true
 
       - name: Download mpv patch
         if: ${{ needs.params.outputs.patch_note }}
